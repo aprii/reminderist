@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+echo "[pre-push] Verifying wrangler.jsonc and test suite..."
+
+if grep -q "REPLACE_WITH_YOUR_D1_DATABASE_ID" wrangler.jsonc; then
+  echo "[pre-push] ERROR: wrangler.jsonc still contains placeholder database_id."
+  exit 1
+fi
+
+npm test

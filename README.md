@@ -53,6 +53,12 @@ Jednorazowa konfiguracja w GitHubie (**Settings → Secrets and variables → Ac
 2. `CLOUDFLARE_ACCOUNT_ID` — ID konta Cloudflare.
 3. W `wrangler.jsonc` podmień `REPLACE_WITH_YOUR_D1_DATABASE_ID` na docelowe ID bazy `reminderist-db`.
 
+## Git hooki (`.githooks/`)
+
+Repozytorium używa natywnego `core.hooksPath` (zero dodatkowych zależności typu Husky), aktywowanego automatycznie przy `npm install` (`prepare`) lub ręcznie przez `git config core.hooksPath .githooks`:
+- **`pre-commit`** — blokuje przypadkowe pliki wrażliwe/bazy (`.dev.vars`, `.env`, `*.db`, `backup*.sql`), wykrywa niebezpieczne sinki XSS (`innerHTML`/`outerHTML`/`insertAdjacentHTML`) w `public/*.js`, sprawdza składnię zmienionych plików `.js` (`node --check`) i uruchamia `npm test`.
+- **`pre-push`** — pilnuje poprawności `wrangler.jsonc` i uruchamia `npm test` przed wypchnięciem zmian.
+
 ## Backup bazy D1
 
 ```bash

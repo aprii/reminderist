@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+echo "[pre-commit] Checking staged files..."
+
+staged_files=$(git diff --cached --name-only --diff-filter=ACM)
+
+if [ -z "$staged_files" ]; then
+  exit 0
+fi
+
+# 1. Block accidental secret/database files
+while IFS= read -r file; do
+  case "$file" in
+    .dev.vars|.env|.env.*|*.db|*.db-shm|*.db-wal|backup*.sql)
+      echo "[pre-commit] ERROR: Refusing to commit sensitive or local database file: $file"
+      exit 1
+      ;;
+  esac
+done <<< "$staged_files"
+
+# 2. Enforce XSS-safe DOM rendering in public/ (no innerHTML / outerHTML / insertAdjacentHTML)
+public_js=$(echo "$staged_files" | grep -E '^public/.*\.js$' || true)
+if [ -n "$public_js" ]; then
+  while IFS= read -r file; do
+    if git diff --cached -- "$file" | grep -E '^\+.*\.(innerHTML|outerHTML|insertAdjacentHTML)\b' >/dev/null 2>&1; then
+      echo "[pre-commit] ERROR: Unsafe HTML sink detected in $file. Use .textContent and DOM APIs instead."
+      exit 1
+    fi
+  done <<< "$public_js"
+fi
+
+# 3. Syntax check all staged JS files
+js_files=$(echo "$staged_files" | grep -E '\.m?js$' || true)
+if [ -n "$js_files" ]; then
+  while IFS= read -r file; do
+    node --check "$file"
+  done <<< "$js_files"
+fi
+
+# 4. Run fast unit and integration test suite
+echo "[pre-commit] Running npm test..."
+npm test

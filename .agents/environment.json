@@ -1,3 +1,3 @@
 {
-  "install": "npm ci --no-audit --no-fund && npm test"
+  "install": "git config core.hooksPath .githooks && npm ci --no-audit --no-fund && npm test"
 }
