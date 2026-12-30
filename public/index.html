@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reminderist — Cele, zadania i grywalizacja terminowości</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Auth View -->
+    <section id="auth-view" class="auth-shell hidden">
+      <div class="auth-card">
+        <div class="brand-header">
+          <div class="brand-mark" aria-hidden="true">R</div>
+          <div>
+            <h1 class="brand-title">Reminderist</h1>
+            <p class="brand-subtitle">Nagradzaj terminowość. Zamykaj lukę odkładania.</p>
+          </div>
+        </div>
+
+        <div class="auth-tabs" role="tablist">
+          <button type="button" id="tab-login" class="tab-btn active" role="tab" aria-selected="true">Logowanie</button>
+          <button type="button" id="tab-register" class="tab-btn" role="tab" aria-selected="false">Rejestracja</button>
+        </div>
+
+        <div id="auth-error" class="alert alert-danger hidden" role="alert"></div>
+
+        <form id="login-form" class="stack-form">
+          <label class="field">
+            <span>E-mail</span>
+            <input type="email" id="login-email" autocomplete="email" required maxlength="254" placeholder="ty@domena.pl" />
+          </label>
+          <label class="field">
+            <span>Hasło</span>
+            <input type="password" id="login-password" autocomplete="current-password" required minlength="8" maxlength="128" placeholder="Minimum 8 znaków" />
+          </label>
+          <button type="submit" class="btn btn-primary btn-block">Zaloguj się</button>
+        </form>
+
+        <form id="register-form" class="stack-form hidden">
+          <label class="field">
+            <span>Kod zaproszenia</span>
+            <input type="text" id="register-invite" autocomplete="off" required placeholder="Wpisz kod zaproszenia" />
+          </label>
+          <label class="field">
+            <span>E-mail</span>
+            <input type="email" id="register-email" autocomplete="email" required maxlength="254" placeholder="ty@domena.pl" />
+          </label>
+          <label class="field">
+            <span>Hasło (8–128 znaków)</span>
+            <input type="password" id="register-password" autocomplete="new-password" required minlength="8" maxlength="128" placeholder="Silne hasło" />
+          </label>
+          <label class="checkbox-field">
+            <input type="checkbox" id="register-seed" checked />
+            <span>Dodaj startowy cel i 2 przykładowe zadania</span>
+          </label>
+          <button type="submit" class="btn btn-primary btn-block">Utwórz konto</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Main Authenticated Shell -->
+    <div id="main-view" class="app-shell hidden">
+      <header class="topbar">
+        <div class="topbar-left">
+          <div class="brand-inline">
+            <span class="brand-mark small" aria-hidden="true">R</span>
+            <span class="brand-name">Reminderist</span>
+          </div>
+          <nav class="main-nav" aria-label="Główna nawigacja">
+            <button type="button" id="nav-dashboard" class="nav-btn active">Dashboard</button>
+            <button type="button" id="nav-stats" class="nav-btn">Statystyki</button>
+          </nav>
+        </div>
+        <div class="topbar-right">
+          <span id="user-email-badge" class="user-email"></span>
+          <button type="button" id="btn-logout-all" class="btn btn-ghost btn-sm" title="Wyloguj ze wszystkich urządzeń">Wyloguj wszędzie</button>
+          <button type="button" id="btn-logout" class="btn btn-secondary btn-sm">Wyloguj</button>
+        </div>
+      </header>
+
+      <!-- Hero Gamification Strip -->
+      <section class="hero-strip" aria-label="Statystyki użytkownika">
+        <div class="hero-card hero-level">
+          <div class="hero-row">
+            <div>
+              <div class="eyebrow">Poziom i ranga</div>
+              <div class="hero-title">
+                <span>Poziom <strong id="stat-level">1</strong></span>
+                <span id="stat-rank" class="rank-pill">Initiate</span>
+              </div>
+            </div>
+            <div class="xp-total">
+              <strong id="stat-points">0</strong>
+              <span>XP</span>
+            </div>
+          </div>
+          <div class="progress-track">
+            <div id="level-progress-bar" class="progress-fill"></div>
+          </div>
+          <div class="progress-meta">
+            <span id="level-progress-text">0 / 100 XP</span>
+            <span id="level-next-text">Do kolejnego poziomu: 100 XP</span>
+          </div>
+        </div>
+
+        <div class="hero-card">
+          <div class="eyebrow">On-Time Combo</div>
+          <div class="metric-big">
+            <span id="stat-combo">0</span>
+            <span id="stat-combo-mult" class="metric-badge accent">1.0x</span>
+          </div>
+          <div class="metric-sub">Rekord: <strong id="stat-best-combo">0</strong> · 0 przełożeń i przed terminem</div>
+        </div>
+
+        <div class="hero-card">
+          <div class="eyebrow">Daily Streak</div>
+          <div class="metric-big">
+            <span id="stat-streak">0</span>
+            <span id="stat-streak-mult" class="metric-badge success">+0%</span>
+          </div>
+          <div class="metric-sub">Najdłuższa seria: <strong id="stat-best-streak">0</strong> dni</div>
+        </div>
+      </section>
+
+      <!-- Dashboard View -->
+      <main id="dashboard-section" class="dashboard-grid">
+        <!-- Left Column: Goals + Activity -->
+        <aside class="sidebar-col">
+          <section class="panel">
+            <div class="panel-header">
+              <h2>Cele tematyczne</h2>
+              <button type="button" id="btn-toggle-goal-form" class="btn btn-primary btn-sm">+ Nowy cel</button>
+            </div>
+
+            <form id="goal-form" class="sub-card stack-form hidden">
+              <input type="hidden" id="goal-edit-id" value="" />
+              <div class="form-title" id="goal-form-title">Nowy cel</div>
+              <label class="field">
+                <span>Nazwa celu</span>
+                <input type="text" id="goal-title" required maxlength="120" placeholder="np. Wdrożenie Reminderist v1" />
+              </label>
+              <label class="field">
+                <span>Opis (opcjonalnie)</span>
+                <textarea id="goal-description" rows="2" maxlength="1000" placeholder="Krótki kontekst celu"></textarea>
+              </label>
+              <div class="field-row">
+                <label class="field">
+                  <span>Kolor</span>
+                  <input type="color" id="goal-color" value="#6366f1" />
+                </label>
+                <label class="field">
+                  <span>Bonus XP</span>
+                  <input type="number" id="goal-bonus" min="0" max="2000" step="10" value="150" />
+                </label>
+              </div>
+              <label class="field">
+                <span>Data docelowa (opcjonalnie)</span>
+                <input type="date" id="goal-target-date" />
+              </label>
+              <div class="btn-row">
+                <button type="submit" class="btn btn-primary btn-sm" id="goal-submit-btn">Zapisz cel</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="goal-cancel-btn">Anuluj</button>
+              </div>
+            </form>
+
+            <div id="goal-filters" class="filter-chips"></div>
+            <div id="goals-list" class="goals-list"></div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-header">
+              <h2>Dziennik aktywności</h2>
+            </div>
+            <div id="activity-list" class="activity-list"></div>
+          </section>
+        </aside>
+
+        <!-- Right Column: Task Creator + Task List -->
+        <section class="main-col">
+          <section class="panel">
+            <div class="panel-header">
+              <h2>Dodaj zadanie</h2>
+              <span class="hint-text">Presety trudności lub własne punkty (10–1000)</span>
+            </div>
+            <form id="task-form" class="task-create-form">
+              <div class="field-row task-top-row">
+                <label class="field flex-2">
+                  <span>Tytuł zadania</span>
+                  <input type="text" id="task-title" required maxlength="160" placeholder="Co chcesz dowieźć na czas?" />
+                </label>
+                <label class="field flex-1">
+                  <span>Termin</span>
+                  <input type="datetime-local" id="task-due" required />
+                </label>
+              </div>
+
+              <div class="field-row">
+                <label class="field flex-1">
+                  <span>Cel tematyczny</span>
+                  <select id="task-goal">
+                    <option value="">Bez celu</option>
+                  </select>
+                </label>
+                <label class="field flex-1">
+                  <span>Punkty bazowe</span>
+                  <div class="points-input-wrap">
+                    <div id="preset-buttons" class="preset-group"></div>
+                    <input type="number" id="task-points" min="10" max="1000" value="100" required />
+                  </div>
+                </label>
+              </div>
+
+              <label class="field">
+                <span>Notatki (opcjonalnie)</span>
+                <textarea id="task-notes" rows="2" maxlength="2000" placeholder="Szczegóły, kryteria ukończenia..."></textarea>
+              </label>
+
+              <div class="form-footer">
+                <div id="new-task-preview" class="hint-text">Ukończenie na czas zwiększa On-Time Combo.</div>
+                <button type="submit" class="btn btn-primary">Dodaj zadanie</button>
+              </div>
+            </form>
+          </section>
+
+          <section class="panel">
+            <div class="panel-header">
+              <div class="panel-title-group">
+                <h2>Zadania</h2>
+                <span id="tasks-count-badge" class="count-badge">0</span>
+              </div>
+              <div class="status-tabs" role="tablist">
+                <button type="button" class="status-tab active" data-status="pending">Aktywne</button>
+                <button type="button" class="status-tab" data-status="completed">Ukończone</button>
+                <button type="button" class="status-tab" data-status="all">Wszystkie</button>
+              </div>
+            </div>
+            <div id="tasks-list" class="tasks-list"></div>
+          </section>
+        </section>
+      </main>
+
+      <!-- Stats View -->
+      <main id="stats-section" class="stats-layout hidden">
+        <section class="panel">
+          <div class="panel-header">
+            <h2>Porównanie tygodni</h2>
+            <span class="hint-text">Bieżący tydzień vs poprzedni vs średnia z 4 tygodni</span>
+          </div>
+          <div id="weekly-comparison-grid" class="comparison-grid"></div>
+        </section>
+
+        <div class="stats-charts-grid">
+          <section class="panel">
+            <div class="panel-header">
+              <h2>Trend 7 dni (XP)</h2>
+              <span class="hint-text">Zdobyte punkty dzień po dniu</span>
+            </div>
+            <div id="trend-7-chart" class="bar-chart"></div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-header">
+              <h2>Rozkład 4 tygodni</h2>
+              <span class="hint-text">Ukończone zadania i przerób</span>
+            </div>
+            <div id="weeks-4-chart" class="weeks-table"></div>
+          </section>
+        </div>
+
+        <section class="panel">
+          <div class="panel-header">
+            <h2>Rekordy produktywności</h2>
+          </div>
+          <div id="records-grid" class="records-grid"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+{
+  "name": "reminderist",
+  "version": "1.0.0",
+  "description": "Gamified goals and tasks manager with Postpone Decay, On-Time Combo, Daily Streak, and weekly productivity stats.",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test test/*.test.js",
+    "cf:deploy": "wrangler deploy",
+    "cf:migrate:local": "wrangler d1 migrations apply reminderist-db --local",
+    "cf:migrate:remote": "wrangler d1 migrations apply reminderist-db --remote",
+    "cf:backup": "wrangler d1 export reminderist-db --remote --output=backup.sql"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}
