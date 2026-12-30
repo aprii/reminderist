@@ -13,7 +13,7 @@
     {
       "binding": "DB",
       "database_name": "reminderist-db",
-      "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID",
+      "database_id": "9b526805-4d42-4c65-b597-0930b83891d4",
       "migrations_dir": "migrations"
     }
   ]
