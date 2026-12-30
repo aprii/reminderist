@@ -44,6 +44,15 @@ INVITE_CODE="twoj-losowy-kod-zaproszenia" npm start
    npm run cf:deploy
    ```
 
+## Automatyczny deploy na push do `main` (GitHub Actions)
+
+Workflow [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) uruchamia testy (`npm test`) na każdym PR oraz pushu do `main`, a po ich przejściu na `main` (lub ręcznym wywołaniu `workflow_dispatch`) automatycznie wykonuje migracje D1 (`wrangler d1 migrations apply reminderist-db --remote`) i wdraża Workera (`wrangler deploy`).
+
+Jednorazowa konfiguracja w GitHubie (**Settings → Secrets and variables → Actions**):
+1. `CLOUDFLARE_API_TOKEN` — token Cloudflare z uprawnieniami *Workers Scripts: Edit* oraz *D1: Edit*.
+2. `CLOUDFLARE_ACCOUNT_ID` — ID konta Cloudflare.
+3. W `wrangler.jsonc` podmień `REPLACE_WITH_YOUR_D1_DATABASE_ID` na docelowe ID bazy `reminderist-db`.
+
 ## Backup bazy D1
 
 ```bash
