@@ -3,22 +3,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#080c16" />
-  <title>Reminderist — Cele, zadania i grywalizacja terminowości</title>
+  <meta name="theme-color" content="#f4f6fb" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0b101d" media="(prefers-color-scheme: dark)" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%230284c7'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='system-ui,sans-serif' font-weight='800' font-size='18' fill='white'%3ER%3C/text%3E%3C/svg%3E" />
+  <title>Reminderist — Cele, zadania i terminowość</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <!-- Subtle ambient living background (GPU-composited, reduced-motion safe) -->
-  <div class="ambient-bg" aria-hidden="true">
-    <div class="ambient-orb ambient-orb-1"></div>
-    <div class="ambient-orb ambient-orb-2"></div>
-    <div class="ambient-orb ambient-orb-3"></div>
-  </div>
-
   <div id="app">
     <!-- Auth View -->
     <section id="auth-view" class="auth-shell hidden">
-      <div class="auth-card glass-surface glass-elevated reveal-card">
+      <div class="auth-card glass-surface reveal-card">
         <div class="brand-header">
           <div class="brand-mark" aria-hidden="true">R</div>
           <div>
@@ -72,166 +67,102 @@
       </div>
     </section>
 
-    <!-- Main Authenticated Shell -->
+    <!-- Main Authenticated Shell (Quiet Glass) -->
     <div id="main-view" class="app-shell hidden">
+      <!-- Slim Sticky Header with Inline Gamification HUD -->
       <header class="topbar glass-surface">
         <div class="topbar-left">
           <div class="brand-inline">
             <span class="brand-mark small" aria-hidden="true">R</span>
             <span class="brand-name">Reminderist</span>
           </div>
-          <nav class="main-nav segmented-control" aria-label="Główna nawigacja">
-            <button type="button" id="nav-dashboard" class="nav-btn active" aria-current="page">Dashboard</button>
+        </div>
+
+        <div class="hud-strip" id="hud-strip" aria-label="Postęp grywalizacji">
+          <span class="hud-level" id="hud-level-group" title="Poziom i XP">
+            <span>Lv.<strong id="stat-level" class="num-flow">1</strong></span>
+            <span class="hud-bar" role="progressbar" aria-label="Postęp poziomu" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="level-progress-track">
+              <span id="level-progress-bar" class="progress-fill"></span>
+            </span>
+            <span id="level-progress-text" class="hud-xp tabular">0/100</span>
+          </span>
+          <span class="hud-divider" aria-hidden="true"></span>
+          <span class="hud-stat is-accent" id="hero-combo-card" title="On-Time Combo">
+            <span class="hud-label">Combo</span>
+            <strong id="stat-combo-mult" class="tabular">1.0x</strong>
+          </span>
+          <span class="hud-divider" aria-hidden="true"></span>
+          <span class="hud-stat is-success" id="hero-streak-card" title="Daily Streak">
+            <span class="hud-label">Seria</span>
+            <strong id="stat-streak" class="num-flow">0</strong><span class="hud-unit">d</span>
+          </span>
+        </div>
+
+        <div class="topbar-right">
+          <nav class="main-nav" aria-label="Główna nawigacja">
+            <button type="button" id="nav-dashboard" class="nav-btn active" aria-current="page">Zadania</button>
             <button type="button" id="nav-stats" class="nav-btn">Statystyki</button>
           </nav>
-        </div>
-        <div class="topbar-right">
-          <span id="user-email-badge" class="user-email"></span>
-          <button type="button" id="btn-logout-all" class="btn btn-ghost btn-sm" title="Wyloguj ze wszystkich urządzeń">
-            <span class="btn-label">Wyloguj wszędzie</span>
-          </button>
-          <button type="button" id="btn-logout" class="btn btn-secondary btn-sm">
-            <span class="btn-label">Wyloguj</span>
-          </button>
+
+          <div class="account-menu-wrap">
+            <button type="button" id="btn-account-menu" class="avatar-btn" aria-haspopup="menu" aria-expanded="false" aria-label="Menu konta">
+              <span id="user-avatar-initial">U</span>
+            </button>
+            <div id="account-popover" class="popover glass-surface hidden" role="menu">
+              <div id="user-email-badge" class="popover-email"></div>
+              <div class="popover-divider"></div>
+              <div class="popover-section-label">Motyw</div>
+              <div class="theme-switcher" role="group" aria-label="Wybór motywu">
+                <button type="button" class="theme-opt active" data-theme-choice="system">Auto</button>
+                <button type="button" class="theme-opt" data-theme-choice="light">Jasny</button>
+                <button type="button" class="theme-opt" data-theme-choice="dark">Ciemny</button>
+              </div>
+              <div class="popover-divider"></div>
+              <button type="button" id="btn-logout" class="popover-item" role="menuitem">
+                <span class="btn-label">Wyloguj</span>
+              </button>
+              <button type="button" id="btn-logout-all" class="popover-item danger" role="menuitem">
+                <span class="btn-label">Wyloguj wszędzie</span>
+              </button>
+            </div>
+          </div>
         </div>
       </header>
 
-      <!-- Hero Gamification Strip -->
-      <section class="hero-strip" aria-label="Statystyki użytkownika">
-        <div class="hero-card hero-level glass-surface reveal-item">
-          <div class="hero-row">
-            <div>
-              <div class="eyebrow">Poziom i ranga</div>
-              <div class="hero-title">
-                <span>Poziom <strong id="stat-level" class="num-flow">1</strong></span>
-                <span id="stat-rank" class="rank-pill">Initiate</span>
-              </div>
+      <!-- Dashboard Workspace -->
+      <div id="dashboard-section" class="workspace">
+        <!-- Quiet Left Sidebar (Unified Views + Goals) -->
+        <aside class="sidebar">
+          <div class="side-block">
+            <div class="side-section-head">
+              <span>Widoki</span>
             </div>
-            <div class="xp-total">
-              <strong id="stat-points" class="num-flow">0</strong>
-              <span>XP</span>
-            </div>
+            <div id="sidebar-views" class="goal-nav" role="group" aria-label="Filtry widoków"></div>
           </div>
-          <div class="progress-track" role="progressbar" aria-label="Postęp poziomu" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="level-progress-track">
-            <div id="level-progress-bar" class="progress-fill"></div>
-          </div>
-          <div class="progress-meta">
-            <span id="level-progress-text" class="tabular">0 / 100 XP</span>
-            <span id="level-next-text" class="tabular">Do kolejnego poziomu: 100 XP</span>
-          </div>
-        </div>
 
-        <div class="hero-card glass-surface reveal-item" id="hero-combo-card">
-          <div class="eyebrow">On-Time Combo</div>
-          <div class="metric-big">
-            <span id="stat-combo" class="num-flow">0</span>
-            <span id="stat-combo-mult" class="metric-badge accent tabular">1.0x</span>
-          </div>
-          <div class="metric-sub">Rekord: <strong id="stat-best-combo" class="num-flow">0</strong> · 0 przełożeń i przed terminem</div>
-        </div>
-
-        <div class="hero-card glass-surface reveal-item" id="hero-streak-card">
-          <div class="eyebrow">Daily Streak</div>
-          <div class="metric-big">
-            <span id="stat-streak" class="num-flow">0</span>
-            <span id="stat-streak-mult" class="metric-badge success tabular">+0%</span>
-          </div>
-          <div class="metric-sub">Najdłuższa seria: <strong id="stat-best-streak" class="num-flow">0</strong> dni</div>
-        </div>
-      </section>
-
-      <!-- Dashboard View -->
-      <main id="dashboard-section" class="dashboard-grid">
-        <!-- Main Column (Tasks first on mobile for thumb-first workflow) -->
-        <section class="main-col">
-          <section class="panel glass-surface reveal-item" id="task-creator-panel">
-            <div class="panel-header">
-              <h2>Dodaj zadanie</h2>
-              <span class="hint-text">Presety trudności lub własne punkty (10–1000)</span>
-            </div>
-            <form id="task-form" class="task-create-form">
-              <div class="field-row task-top-row">
-                <label class="field flex-2">
-                  <span>Tytuł zadania</span>
-                  <input type="text" id="task-title" autocomplete="off" required maxlength="160" placeholder="Co chcesz dowieźć na czas?" />
-                </label>
-                <label class="field flex-1">
-                  <span>Termin</span>
-                  <input type="datetime-local" id="task-due" required />
-                </label>
-              </div>
-
-              <div class="field-row">
-                <label class="field flex-1">
-                  <span>Cel tematyczny</span>
-                  <select id="task-goal">
-                    <option value="">Bez celu</option>
-                  </select>
-                </label>
-                <label class="field flex-1">
-                  <span>Punkty bazowe</span>
-                  <div class="points-input-wrap">
-                    <div id="preset-buttons" class="preset-group" role="group" aria-label="Presety punktów"></div>
-                    <input type="number" id="task-points" inputmode="numeric" min="10" max="1000" value="100" required />
-                  </div>
-                </label>
-              </div>
-
-              <label class="field">
-                <span>Notatki (opcjonalnie)</span>
-                <textarea id="task-notes" rows="2" maxlength="2000" placeholder="Szczegóły, kryteria ukończenia..."></textarea>
-              </label>
-
-              <div class="form-footer">
-                <div id="new-task-preview" class="hint-text">Ukończenie na czas zwiększa On-Time Combo.</div>
-                <button type="submit" class="btn btn-primary">
-                  <span class="btn-label">Dodaj zadanie</span>
-                </button>
-              </div>
-            </form>
-          </section>
-
-          <section class="panel glass-surface reveal-item">
-            <div class="panel-header">
-              <div class="panel-title-group">
-                <h2>Zadania</h2>
-                <span id="tasks-count-badge" class="count-badge num-flow">0</span>
-              </div>
-              <div class="status-tabs segmented-control" role="tablist" aria-label="Filtr statusu zadań">
-                <button type="button" class="status-tab active" data-status="pending" role="tab" aria-selected="true">Aktywne</button>
-                <button type="button" class="status-tab" data-status="completed" role="tab" aria-selected="false">Ukończone</button>
-                <button type="button" class="status-tab" data-status="all" role="tab" aria-selected="false">Wszystkie</button>
-              </div>
-            </div>
-            <div id="tasks-list" class="tasks-list"></div>
-          </section>
-        </section>
-
-        <!-- Sidebar Column: Goals + Activity -->
-        <aside class="sidebar-col">
-          <section class="panel glass-surface reveal-item">
-            <div class="panel-header">
-              <h2>Cele tematyczne</h2>
-              <button type="button" id="btn-toggle-goal-form" class="btn btn-primary btn-sm" aria-expanded="false" aria-controls="goal-form">
-                <span class="btn-label">+ Nowy cel</span>
+          <div class="side-block">
+            <div class="side-section-head">
+              <span>Cele</span>
+              <button type="button" id="btn-toggle-goal-form" class="icon-btn-sm" aria-expanded="false" aria-controls="goal-form" title="Dodaj nowy cel" aria-label="Dodaj nowy cel">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
               </button>
             </div>
 
-            <form id="goal-form" class="sub-card glass-subtle stack-form hidden">
+            <form id="goal-form" class="sub-card glass-surface stack-form hidden">
               <input type="hidden" id="goal-edit-id" value="" />
               <div class="form-title" id="goal-form-title">Nowy cel</div>
               <label class="field">
                 <span>Nazwa celu</span>
-                <input type="text" id="goal-title" autocomplete="off" required maxlength="120" placeholder="np. Wdrożenie Reminderist v1" />
+                <input type="text" id="goal-title" autocomplete="off" required maxlength="120" placeholder="np. Sprint v1" />
               </label>
               <label class="field">
                 <span>Opis (opcjonalnie)</span>
                 <textarea id="goal-description" rows="2" maxlength="1000" placeholder="Krótki kontekst celu"></textarea>
               </label>
-              <div class="field-row">
+              <div class="field-row compact-row">
                 <label class="field flex-1">
                   <span>Kolor</span>
-                  <input type="color" id="goal-color" value="#6366f1" />
+                  <input type="color" id="goal-color" value="#0284c7" />
                 </label>
                 <label class="field flex-1">
                   <span>Bonus XP</span>
@@ -239,7 +170,7 @@
                 </label>
               </div>
               <label class="field">
-                <span>Data docelowa (opcjonalnie)</span>
+                <span>Data docelowa</span>
                 <input type="date" id="goal-target-date" />
               </label>
               <div class="btn-row">
@@ -252,31 +183,126 @@
               </div>
             </form>
 
-            <div id="goal-filters" class="filter-chips" role="group" aria-label="Filtr celów"></div>
-            <div id="goals-list" class="goals-list"></div>
-          </section>
-
-          <section class="panel glass-surface reveal-item">
-            <div class="panel-header">
-              <h2>Dziennik aktywności</h2>
-            </div>
-            <div id="activity-list" class="activity-list"></div>
-          </section>
+            <div id="goals-list" class="goal-nav"></div>
+          </div>
         </aside>
-      </main>
 
-      <!-- Stats View -->
+        <!-- Main Task Column -->
+        <main class="main-area">
+          <!-- Mobile Horizontal Goal Chips + Add Goal -->
+          <div class="mobile-goal-bar">
+            <div id="goal-filters" class="mobile-goal-strip" role="group" aria-label="Filtr celów"></div>
+            <button type="button" id="btn-mobile-add-goal" class="m-chip m-chip-add" aria-label="Dodaj nowy cel" title="Nowy cel">+ Cel</button>
+          </div>
+
+          <div class="view-header">
+            <div class="view-title-wrap">
+              <h1 id="current-view-title" class="view-title">Wszystkie zadania</h1>
+              <span id="tasks-count-badge" class="view-count num-flow">0</span>
+            </div>
+            <div class="status-tabs segmented-control" role="tablist" aria-label="Filtr statusu zadań">
+              <button type="button" class="status-tab active" data-status="pending" role="tab" aria-selected="true">Aktywne</button>
+              <button type="button" class="status-tab" data-status="completed" role="tab" aria-selected="false">Ukończone</button>
+              <button type="button" class="status-tab" data-status="all" role="tab" aria-selected="false">Wszystkie</button>
+            </div>
+          </div>
+
+          <!-- 1-Line Quick Add Bar (Progressive Disclosure) -->
+          <form id="task-form" class="quick-add glass-surface">
+            <div class="quick-add-row">
+              <svg class="quick-add-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+              <input type="text" id="task-title" class="quick-add-input" autocomplete="off" required maxlength="160" placeholder="Dodaj zadanie i naciśnij Enter..." aria-label="Tytuł nowego zadania" />
+              <button type="button" id="btn-toggle-task-options" class="quick-add-more" aria-expanded="false" aria-controls="task-options-drawer">Opcje</button>
+              <button type="submit" class="btn btn-primary btn-sm quick-add-submit">
+                <span class="btn-label">Dodaj</span>
+              </button>
+            </div>
+
+            <div id="task-options-drawer" class="quick-add-extras hidden">
+              <div class="field-row">
+                <label class="field flex-1">
+                  <span>Termin</span>
+                  <input type="datetime-local" id="task-due" required />
+                </label>
+                <label class="field flex-1">
+                  <span>Cel tematyczny</span>
+                  <select id="task-goal">
+                    <option value="">Bez celu</option>
+                  </select>
+                </label>
+              </div>
+              <div class="field">
+                <span>Punkty bazowe (10–1000)</span>
+                <div class="points-input-wrap">
+                  <div id="preset-buttons" class="preset-group" role="group" aria-label="Presety punktów"></div>
+                  <input type="number" id="task-points" inputmode="numeric" min="10" max="1000" value="100" required />
+                </div>
+              </div>
+              <label class="field">
+                <span>Notatki (opcjonalnie)</span>
+                <textarea id="task-notes" rows="2" maxlength="2000" placeholder="Szczegóły, kryteria ukończenia..."></textarea>
+              </label>
+            </div>
+          </form>
+
+          <!-- Clean Task List -->
+          <div id="tasks-list" class="tasks-list"></div>
+        </main>
+      </div>
+
+      <!-- Stats & Activity View -->
       <main id="stats-section" class="stats-layout hidden">
-        <section class="panel glass-surface">
+        <div class="view-header">
+          <div class="view-title-wrap">
+            <h1 class="view-title">Statystyki i postępy</h1>
+          </div>
+        </div>
+
+        <!-- Detailed Gamification Summary (relocated from Dashboard) -->
+        <section class="hero-summary-grid" aria-label="Podsumowanie grywalizacji">
+          <div class="panel">
+            <div class="eyebrow">Poziom i ranga</div>
+            <div class="summary-main">
+              <strong id="stats-level-detail" class="tabular">Poziom 1</strong>
+              <span id="stat-rank" class="rank-pill">Initiate</span>
+            </div>
+            <div class="progress-track">
+              <div id="stats-level-bar" class="progress-fill"></div>
+            </div>
+            <div class="summary-sub tabular">
+              <span id="stat-points" class="num-flow">0</span> XP · <span id="level-next-text">Do kolejnego: 100 XP</span>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="eyebrow">On-Time Combo</div>
+            <div class="summary-main">
+              <strong id="stat-combo" class="num-flow">0</strong>
+              <span id="stats-combo-mult" class="rank-pill">1.0x</span>
+            </div>
+            <div class="summary-sub">Rekord: <strong id="stat-best-combo" class="num-flow">0</strong> · bez przełożeń</div>
+          </div>
+
+          <div class="panel">
+            <div class="eyebrow">Daily Streak</div>
+            <div class="summary-main">
+              <strong id="stats-streak-detail" class="num-flow">0</strong>
+              <span id="stat-streak-mult" class="rank-pill success">+0%</span>
+            </div>
+            <div class="summary-sub">Najdłuższa seria: <strong id="stat-best-streak" class="num-flow">0</strong> dni</div>
+          </div>
+        </section>
+
+        <section class="panel">
           <div class="panel-header">
             <h2>Porównanie tygodni</h2>
-            <span class="hint-text">Bieżący tydzień vs poprzedni vs średnia z 4 tygodni</span>
+            <span class="hint-text">Bieżący vs poprzedni vs średnia z 4 tygodni</span>
           </div>
           <div id="weekly-comparison-grid" class="comparison-grid"></div>
         </section>
 
         <div class="stats-charts-grid">
-          <section class="panel glass-surface">
+          <section class="panel">
             <div class="panel-header">
               <h2>Trend 7 dni (XP)</h2>
               <span class="hint-text">Zdobyte punkty dzień po dniu</span>
@@ -284,7 +310,7 @@
             <div id="trend-7-chart" class="bar-chart"></div>
           </section>
 
-          <section class="panel glass-surface">
+          <section class="panel">
             <div class="panel-header">
               <h2>Rozkład 4 tygodni</h2>
               <span class="hint-text">Ukończone zadania i przerób</span>
@@ -293,31 +319,30 @@
           </section>
         </div>
 
-        <section class="panel glass-surface">
+        <section class="panel">
           <div class="panel-header">
             <h2>Rekordy produktywności</h2>
           </div>
           <div id="records-grid" class="records-grid"></div>
         </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <h2>Dziennik aktywności</h2>
+            <span class="hint-text">Ostatnie zdarzenia i punkty</span>
+          </div>
+          <div id="activity-list" class="activity-list"></div>
+        </section>
       </main>
 
-      <!-- Mobile Bottom Navigation Bar (one-handed thumb access) -->
-      <nav class="mobile-bottom-nav glass-surface glass-elevated" aria-label="Nawigacja mobilna">
+      <!-- Slim Mobile Bottom Navigation -->
+      <nav class="mobile-bottom-nav glass-surface" aria-label="Nawigacja mobilna">
         <button type="button" id="mobile-nav-dashboard" class="mobile-nav-btn active" aria-current="page">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="3" y="3" width="7" height="9" rx="1.5"></rect>
-            <rect x="14" y="3" width="7" height="5" rx="1.5"></rect>
-            <rect x="14" y="12" width="7" height="9" rx="1.5"></rect>
-            <rect x="3" y="16" width="7" height="5" rx="1.5"></rect>
+            <path d="M9 11l3 3L22 4"></path>
+            <path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"></path>
           </svg>
           <span>Zadania</span>
-        </button>
-        <button type="button" id="mobile-nav-add" class="mobile-nav-btn mobile-nav-primary" aria-label="Dodaj nowe zadanie">
-          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <line x1="12" y1="5" x2="12" y2="19"></line>
-            <line x1="5" y1="12" x2="19" y2="12"></line>
-          </svg>
-          <span>Dodaj</span>
         </button>
         <button type="button" id="mobile-nav-stats" class="mobile-nav-btn">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -332,7 +357,7 @@
     </div>
   </div>
 
-  <!-- Screen Reader Live Region for Drag & Drop and Status Announcements -->
+  <!-- Screen Reader Live Region -->
   <div id="sr-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
 
   <!-- Toast Container -->

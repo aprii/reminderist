@@ -13,14 +13,16 @@ const state = {
   activeView: 'dashboard',
   selectedGoalFilter: 'all', // 'all' | 'none' | goalId
   selectedStatusFilter: 'pending', // 'pending' | 'completed' | 'all'
+  openMenuTaskId: null,
+  openMenuGoalId: null,
   openPostponeTaskId: null,
   openEditTaskId: null,
   taskOrder: [],
   hasInitialEntered: false,
+  theme: 'system', // 'system' | 'light' | 'dark'
 };
 
 const $ = (id) => document.getElementById(id);
-
 const numberAnimationFrames = new WeakMap();
 
 function prefersReducedMotion() {
@@ -36,6 +38,40 @@ function announce(message) {
   });
 }
 
+/* ==========================================================================
+   Theme Management (Auto system prefers-color-scheme + optional override)
+   ========================================================================== */
+function applyTheme(choice) {
+  const valid = choice === 'light' || choice === 'dark' ? choice : 'system';
+  state.theme = valid;
+  if (valid === 'system') {
+    document.documentElement.removeAttribute('data-theme');
+  } else {
+    document.documentElement.setAttribute('data-theme', valid);
+  }
+  try {
+    localStorage.setItem('reminderist:theme', valid);
+  } catch {
+    // Ignore storage errors
+  }
+  for (const btn of document.querySelectorAll('[data-theme-choice]')) {
+    btn.classList.toggle('active', btn.dataset.themeChoice === valid);
+  }
+}
+
+function initTheme() {
+  let saved = 'system';
+  try {
+    saved = localStorage.getItem('reminderist:theme') || 'system';
+  } catch {
+    saved = 'system';
+  }
+  applyTheme(saved);
+}
+
+/* ==========================================================================
+   Date, Format & DOM Helpers
+   ========================================================================== */
 function getLocalDateString() {
   const d = new Date();
   const y = d.getFullYear();
@@ -119,7 +155,8 @@ function createSvgIcon(type) {
     svg.appendChild(p);
   };
 
-  if (type === 'success') {
+  if (type === 'success' || type === 'check') {
+    svg.setAttribute('stroke-width', type === 'check' ? '2.8' : '2.2');
     addPath('M20 6L9 17l-5-5');
   } else if (type === 'warning') {
     addPath('M12 9v4');
@@ -128,6 +165,16 @@ function createSvgIcon(type) {
   } else if (type === 'danger') {
     addPath('M18 6L6 18');
     addPath('M6 6l12 12');
+  } else if (type === 'more') {
+    for (const cx of [5, 12, 19]) {
+      const c = document.createElementNS(ns, 'circle');
+      c.setAttribute('cx', String(cx));
+      c.setAttribute('cy', '12');
+      c.setAttribute('r', '1.7');
+      c.setAttribute('fill', 'currentColor');
+      c.setAttribute('stroke', 'none');
+      svg.appendChild(c);
+    }
   } else if (type === 'grip') {
     const circles = [
       [9, 6], [15, 6],
@@ -138,7 +185,7 @@ function createSvgIcon(type) {
       const c = document.createElementNS(ns, 'circle');
       c.setAttribute('cx', String(cx));
       c.setAttribute('cy', String(cy));
-      c.setAttribute('r', '1.4');
+      c.setAttribute('r', '1.3');
       c.setAttribute('fill', 'currentColor');
       c.setAttribute('stroke', 'none');
       svg.appendChild(c);
@@ -167,7 +214,7 @@ function createEmptyState(message) {
 }
 
 /* ==========================================================================
-   Principle 2: View Transitions & FLIP Layout Animations
+   View Transitions, FLIP & Rolling Numbers
    ========================================================================== */
 function withViewTransition(updateFn) {
   if (typeof document.startViewTransition === 'function' && !prefersReducedMotion()) {
@@ -187,7 +234,7 @@ function captureFLIPRects(container, selector = '[data-flip-id]') {
   return map;
 }
 
-function playFLIP(container, firstRects, selector = '[data-flip-id]', duration = 260) {
+function playFLIP(container, firstRects, selector = '[data-flip-id]', duration = 240) {
   if (!container || firstRects.size === 0 || prefersReducedMotion()) return;
   for (const node of container.querySelectorAll(selector)) {
     const id = node.dataset.flipId;
@@ -202,18 +249,12 @@ function playFLIP(container, firstRects, selector = '[data-flip-id]', duration =
         { transform: `translate3d(${dx}px, ${dy}px, 0)` },
         { transform: 'translate3d(0, 0, 0)' },
       ],
-      {
-        duration,
-        easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
-      }
+      { duration, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' }
     );
   }
 }
 
-/* ==========================================================================
-   Principle 3: Smooth Rolling Number Counter (tabular-nums)
-   ========================================================================== */
-function animateNumber(node, targetValue, { suffix = '', prefix = '', duration = 360 } = {}) {
+function animateNumber(node, targetValue, { suffix = '', prefix = '', duration = 340 } = {}) {
   if (!node) return;
   const target = Number(targetValue);
   if (!Number.isFinite(target)) {
@@ -245,21 +286,16 @@ function animateNumber(node, targetValue, { suffix = '', prefix = '', duration =
     const current = Math.round(start + (target - start) * easeOutExpo(progress));
     node.textContent = `${prefix}${current}${suffix}`;
     if (progress < 1) {
-      const rafId = requestAnimationFrame(step);
-      numberAnimationFrames.set(node, rafId);
+      numberAnimationFrames.set(node, requestAnimationFrame(step));
     } else {
       node.textContent = `${prefix}${Math.round(target)}${suffix}`;
       numberAnimationFrames.delete(node);
     }
   };
 
-  const rafId = requestAnimationFrame(step);
-  numberAnimationFrames.set(node, rafId);
+  numberAnimationFrames.set(node, requestAnimationFrame(step));
 }
 
-/* ==========================================================================
-   Principle 5: Zero-Layout-Shift Async Button Loading & Success States
-   ========================================================================== */
 async function withButtonLoading(btn, asyncFn, { flashSuccess = false } = {}) {
   if (!btn) return asyncFn();
   if (btn.classList.contains('is-loading')) return;
@@ -271,7 +307,7 @@ async function withButtonLoading(btn, asyncFn, { flashSuccess = false } = {}) {
     btn.classList.remove('is-loading');
     if (flashSuccess && !prefersReducedMotion()) {
       btn.classList.add('is-success');
-      await new Promise((r) => setTimeout(r, 260));
+      await new Promise((r) => setTimeout(r, 240));
       btn.classList.remove('is-success');
     }
     return result;
@@ -282,9 +318,6 @@ async function withButtonLoading(btn, asyncFn, { flashSuccess = false } = {}) {
   }
 }
 
-/* ==========================================================================
-   Principle 7: Liquid Glass Toasts with Icons & Smooth Exit
-   ========================================================================== */
 function showToast(message, type = 'info') {
   const container = $('toast-container');
   const toast = el('div', `toast ${type}`);
@@ -295,23 +328,21 @@ function showToast(message, type = 'info') {
 
   setTimeout(() => {
     toast.classList.add('is-leaving');
-    setTimeout(() => toast.remove(), prefersReducedMotion() ? 0 : 210);
-  }, 4000);
+    setTimeout(() => toast.remove(), prefersReducedMotion() ? 0 : 190);
+  }, 3600);
 }
 
-function pulseRewardCards() {
+function pulseRewardHud() {
   if (prefersReducedMotion()) return;
-  for (const id of ['hero-combo-card', 'hero-streak-card']) {
-    const card = $(id);
-    if (!card) continue;
-    card.classList.remove('reward-pulse');
-    void card.offsetWidth;
-    card.classList.add('reward-pulse');
-  }
+  const hud = $('hud-strip');
+  if (!hud) return;
+  hud.classList.remove('reward-pulse');
+  void hud.offsetWidth;
+  hud.classList.add('reward-pulse');
 }
 
 /* ==========================================================================
-   Principle 4: Task Custom Order Storage & Pointer Drag & Drop
+   Task Custom Order & Pointer Drag & Drop
    ========================================================================== */
 function getOrderStorageKey() {
   return state.user ? `reminderist:taskOrder:${state.user.id || state.user.email}` : null;
@@ -335,7 +366,7 @@ function saveTaskOrder() {
   try {
     localStorage.setItem(key, JSON.stringify(state.taskOrder));
   } catch {
-    // Ignore storage quota errors
+    // Ignore storage errors
   }
 }
 
@@ -375,7 +406,7 @@ function moveTaskByKeyboard(taskId, direction, container) {
     container.insertBefore(card, target.nextSibling);
   }
   persistOrderFromDOM(container);
-  playFLIP(container, firstRects, '[data-flip-id]', 240);
+  playFLIP(container, firstRects, '[data-flip-id]', 220);
 
   const handle = card.querySelector('.drag-handle');
   if (handle) handle.focus();
@@ -406,7 +437,7 @@ function attachDragBehavior(handle, card, container) {
 
     card.classList.add('is-dragging');
     if (!prefersReducedMotion()) {
-      card.style.transform = 'translate3d(0, 0, 0) scale(1.02)';
+      card.style.transform = 'translate3d(0, 0, 0) scale(1.015)';
     }
 
     const onPointerMove = (moveEv) => {
@@ -415,7 +446,6 @@ function attachDragBehavior(handle, card, container) {
       if (Math.abs(dy) > 3) moved = true;
       lastClientY = moveEv.clientY;
 
-      // Measure siblings and smoothly yield space ahead of time via FLIP
       const siblings = [...container.querySelectorAll('.task-card[data-task-id]')].filter(
         (elNode) => elNode !== card
       );
@@ -430,30 +460,29 @@ function attachDragBehavior(handle, card, container) {
         if (sibIndex > cardIndex && lastClientY > midY) {
           const firstRects = captureFLIPRects(container);
           container.insertBefore(card, sib.nextSibling);
-          playFLIP(container, firstRects, '.task-card:not(.is-dragging)', 220);
+          playFLIP(container, firstRects, '.task-card:not(.is-dragging)', 200);
           swapped = true;
           break;
         }
         if (sibIndex < cardIndex && lastClientY < midY) {
           const firstRects = captureFLIPRects(container);
           container.insertBefore(card, sib);
-          playFLIP(container, firstRects, '.task-card:not(.is-dragging)', 220);
+          playFLIP(container, firstRects, '.task-card:not(.is-dragging)', 200);
           swapped = true;
           break;
         }
       }
 
       if (swapped) {
-        // Recalculate offset relative to new DOM slot so dragged card stays under pointer
         const newRect = card.getBoundingClientRect();
         const currentVisualOffset = lastClientY - (newRect.top + newRect.height / 2);
-        const clamped = Math.max(-28, Math.min(28, currentVisualOffset));
+        const clamped = Math.max(-24, Math.min(24, currentVisualOffset));
         card.style.transform = prefersReducedMotion()
           ? ''
-          : `translate3d(0, ${clamped}px, 0) scale(1.02)`;
+          : `translate3d(0, ${clamped}px, 0) scale(1.015)`;
       } else if (!prefersReducedMotion()) {
-        const clampedDy = Math.max(-36, Math.min(36, dy * 0.45));
-        card.style.transform = `translate3d(0, ${clampedDy}px, 0) scale(1.02)`;
+        const clampedDy = Math.max(-32, Math.min(32, dy * 0.45));
+        card.style.transform = `translate3d(0, ${clampedDy}px, 0) scale(1.015)`;
       }
     };
 
@@ -479,10 +508,7 @@ function attachDragBehavior(handle, card, container) {
               { transform: currentTransform },
               { transform: 'translate3d(0, 0, 0) scale(1)' },
             ],
-            {
-              duration: 280,
-              easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)',
-            }
+            { duration: 240, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' }
           );
         }
         const idx = [...container.querySelectorAll('.task-card[data-task-id]')].indexOf(card);
@@ -499,7 +525,7 @@ function attachDragBehavior(handle, card, container) {
 }
 
 /* ==========================================================================
-   API Client
+   API Client & Navigation
    ========================================================================== */
 async function apiFetch(url, { method = 'GET', body } = {}) {
   const headers = {};
@@ -551,15 +577,13 @@ function showAuthenticatedUI(isAuth) {
   $('auth-view').classList.toggle('hidden', isAuth);
   $('main-view').classList.toggle('hidden', !isAuth);
   if (isAuth && !state.hasInitialEntered) {
-    setTimeout(() => {
-      state.hasInitialEntered = true;
-      $('main-view').classList.add('has-entered');
-    }, 650);
+    state.hasInitialEntered = true;
   }
 }
 
 function switchMainView(view) {
   if (state.activeView === view) return;
+  closeAllMenus();
   withViewTransition(() => {
     state.activeView = view;
     const isDashboard = view === 'dashboard';
@@ -582,6 +606,30 @@ function switchMainView(view) {
   });
   if (view === 'stats') {
     loadStats();
+  }
+}
+
+function closeAccountMenu() {
+  const pop = $('account-popover');
+  const btn = $('btn-account-menu');
+  if (pop) pop.classList.add('hidden');
+  if (btn) btn.setAttribute('aria-expanded', 'false');
+}
+
+function closeAllMenus() {
+  closeAccountMenu();
+  let changed = false;
+  if (state.openMenuTaskId) {
+    state.openMenuTaskId = null;
+    changed = true;
+  }
+  if (state.openMenuGoalId) {
+    state.openMenuGoalId = null;
+    changed = true;
+  }
+  if (changed) {
+    renderGoals();
+    renderTasks();
   }
 }
 
@@ -610,31 +658,49 @@ async function loadStats() {
 }
 
 function setProgressScale(fillEl, pct) {
+  if (!fillEl) return;
   const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
   fillEl.style.transform = `scaleX(${clamped / 100})`;
 }
 
+/* ==========================================================================
+   Rendering: Header HUD + Stats Summary
+   ========================================================================== */
 function renderHero() {
   const u = state.user;
   if (!u) return;
-  $('user-email-badge').textContent = u.email;
-  animateNumber($('stat-level'), u.level);
-  $('stat-rank').textContent = u.rank;
-  animateNumber($('stat-points'), u.points);
 
+  const email = u.email || '';
+  $('user-email-badge').textContent = email;
+  $('user-avatar-initial').textContent = email ? email[0].toUpperCase() : 'U';
+
+  // Compact Header HUD
+  animateNumber($('stat-level'), u.level);
   setProgressScale($('level-progress-bar'), u.levelProgressPct);
   const track = $('level-progress-track');
   if (track) track.setAttribute('aria-valuenow', String(Math.round(u.levelProgressPct || 0)));
+  $('level-progress-text').textContent = `${u.points}/${u.nextLevelPoints}`;
+  $('stat-combo-mult').textContent = getComboMultLabel(u.currentCombo);
+  animateNumber($('stat-streak'), u.currentStreak);
 
-  $('level-progress-text').textContent = `${u.points} / ${u.nextLevelPoints} XP`;
-  $('level-next-text').textContent = `Do kolejnego poziomu: ${u.pointsToNextLevel} XP`;
+  // Detailed Stats Summary cards
+  const lvlDetail = $('stats-level-detail');
+  if (lvlDetail) lvlDetail.textContent = `Poziom ${u.level}`;
+  const rankEl = $('stat-rank');
+  if (rankEl) rankEl.textContent = u.rank;
+  setProgressScale($('stats-level-bar'), u.levelProgressPct);
+  animateNumber($('stat-points'), u.points);
+  const nextText = $('level-next-text');
+  if (nextText) nextText.textContent = `Do kolejnego: ${u.pointsToNextLevel} XP`;
 
   animateNumber($('stat-combo'), u.currentCombo);
-  $('stat-combo-mult').textContent = getComboMultLabel(u.currentCombo);
+  const statsComboMult = $('stats-combo-mult');
+  if (statsComboMult) statsComboMult.textContent = getComboMultLabel(u.currentCombo);
   animateNumber($('stat-best-combo'), u.bestCombo);
 
-  animateNumber($('stat-streak'), u.currentStreak);
-  $('stat-streak-mult').textContent = getStreakBonusLabel(u.currentStreak);
+  animateNumber($('stats-streak-detail'), u.currentStreak);
+  const streakMult = $('stat-streak-mult');
+  if (streakMult) streakMult.textContent = getStreakBonusLabel(u.currentStreak);
   animateNumber($('stat-best-streak'), u.bestStreak);
 }
 
@@ -663,8 +729,9 @@ function renderGoalSelect() {
   const select = $('task-goal');
   const prev = select.value;
   select.replaceChildren();
-  select.appendChild(el('option', '', 'Bez celu'));
-  select.firstChild.value = '';
+  const noneOpt = el('option', '', 'Bez celu');
+  noneOpt.value = '';
+  select.appendChild(noneOpt);
   for (const g of state.goals) {
     const opt = el('option', '', g.title);
     opt.value = g.id;
@@ -675,13 +742,50 @@ function renderGoalSelect() {
   }
 }
 
+/* ==========================================================================
+   Rendering: Unified Sidebar Views + Goals + Mobile Goal Strip
+   ========================================================================== */
+function selectGoalFilter(id) {
+  state.selectedGoalFilter = id;
+  if (id !== 'all' && id !== 'none') {
+    $('task-goal').value = id;
+  } else if (id === 'none') {
+    $('task-goal').value = '';
+  }
+  renderSidebarViews();
+  renderGoalFilters();
+  renderGoals();
+  renderTasks({ animate: true });
+}
+
+function renderSidebarViews() {
+  const container = $('sidebar-views');
+  if (!container) return;
+  container.replaceChildren();
+
+  const activeTasks = state.tasks.filter((t) => t.status === 'pending');
+  const addItem = (id, label, count) => {
+    const btn = el('button', `goal-nav-item${state.selectedGoalFilter === id ? ' active' : ''}`);
+    btn.type = 'button';
+    const left = el('span', 'goal-nav-left');
+    left.appendChild(el('span', 'goal-nav-name', label));
+    btn.append(left, el('span', 'goal-count', String(count)));
+    btn.addEventListener('click', () => selectGoalFilter(id));
+    container.appendChild(btn);
+  };
+
+  addItem('all', 'Wszystkie', activeTasks.length);
+  addItem('none', 'Bez celu', activeTasks.filter((t) => !t.goalId).length);
+}
+
 function renderGoalFilters() {
   const container = $('goal-filters');
+  if (!container) return;
   container.replaceChildren();
 
   const addChip = (id, label, color) => {
     const isActive = state.selectedGoalFilter === id;
-    const btn = el('button', `chip${isActive ? ' active' : ''}`);
+    const btn = el('button', `m-chip${isActive ? ' active' : ''}`);
     btn.type = 'button';
     btn.setAttribute('aria-pressed', String(isActive));
     if (color) {
@@ -690,11 +794,7 @@ function renderGoalFilters() {
       btn.appendChild(dot);
     }
     btn.appendChild(document.createTextNode(label));
-    btn.addEventListener('click', () => {
-      state.selectedGoalFilter = id;
-      renderGoalFilters();
-      renderTasks({ animate: true });
-    });
+    btn.addEventListener('click', () => selectGoalFilter(id));
     container.appendChild(btn);
   };
 
@@ -705,7 +805,21 @@ function renderGoalFilters() {
   }
 }
 
+function placeGoalFormForViewport() {
+  const form = $('goal-form');
+  if (!form) return;
+  const isMobile = window.innerWidth < 768;
+  const mobileAnchor = document.querySelector('.mobile-goal-bar');
+  const sidebarGoals = $('goals-list');
+  if (isMobile && mobileAnchor && form.parentNode !== mobileAnchor.parentNode) {
+    mobileAnchor.insertAdjacentElement('afterend', form);
+  } else if (!isMobile && sidebarGoals && form.parentNode !== sidebarGoals.parentNode) {
+    sidebarGoals.insertAdjacentElement('beforebegin', form);
+  }
+}
+
 function openGoalForm(goal = null) {
+  placeGoalFormForViewport();
   const form = $('goal-form');
   form.classList.remove('hidden');
   $('btn-toggle-goal-form').setAttribute('aria-expanded', 'true');
@@ -714,16 +828,16 @@ function openGoalForm(goal = null) {
     $('goal-form-title').textContent = 'Edytuj cel';
     $('goal-title').value = goal.title;
     $('goal-description').value = goal.description || '';
-    $('goal-color').value = goal.color || '#6366f1';
+    $('goal-color').value = goal.color || '#0284c7';
     $('goal-bonus').value = String(goal.bonusPoints ?? 150);
     $('goal-target-date').value = goal.targetDate || '';
-    $('goal-submit-btn').querySelector('.btn-label').textContent = 'Zapisz zmiany';
+    $('goal-submit-btn').querySelector('.btn-label').textContent = 'Zapisz';
   } else {
     $('goal-edit-id').value = '';
     $('goal-form-title').textContent = 'Nowy cel';
     $('goal-title').value = '';
     $('goal-description').value = '';
-    $('goal-color').value = '#6366f1';
+    $('goal-color').value = '#0284c7';
     $('goal-bonus').value = '150';
     $('goal-target-date').value = '';
     $('goal-submit-btn').querySelector('.btn-label').textContent = 'Utwórz cel';
@@ -739,30 +853,80 @@ function closeGoalForm() {
 
 function renderGoals() {
   const container = $('goals-list');
-  const firstRects = captureFLIPRects(container);
+  if (!container) return;
   container.replaceChildren();
+
   if (state.goals.length === 0) {
-    container.appendChild(
-      createEmptyState('Brak celów tematycznych. Dodaj pierwszy cel, aby zdobywać bonusy XP.')
-    );
+    const empty = el('div', 'hint-text', 'Brak celów — kliknij + powyżej.');
+    empty.style.padding = '6px 8px';
+    container.appendChild(empty);
     return;
   }
 
   for (const g of state.goals) {
-    const card = el('div', 'goal-card');
-    card.dataset.flipId = `goal-${g.id}`;
-    card.style.borderLeftColor = g.color || '#6366f1';
+    const wrap = el('div', 'goal-nav-wrap');
+    const row = el('div', 'goal-nav-row');
 
-    const head = el('div', 'goal-head');
-    head.appendChild(el('div', 'goal-title', g.title));
+    const activeCount = state.tasks.filter((t) => t.goalId === g.id && t.status === 'pending').length;
+    const isActive = state.selectedGoalFilter === g.id;
 
-    const actions = el('div', 'btn-row');
-    const editBtn = createBtn('btn btn-ghost btn-xs', 'Edytuj');
-    editBtn.addEventListener('click', () => openGoalForm(g));
+    const navBtn = el('button', `goal-nav-item${isActive ? ' active' : ''}`);
+    navBtn.type = 'button';
+    navBtn.title = g.description ? `${g.title} — ${g.description}` : g.title;
 
-    const delBtn = createBtn('btn btn-ghost btn-xs', 'Usuń');
-    delBtn.addEventListener('click', () =>
-      withButtonLoading(delBtn, async () => {
+    const left = el('span', 'goal-nav-left');
+    const dot = el('span', 'chip-dot');
+    dot.style.backgroundColor = g.color || '#0284c7';
+    left.append(dot, el('span', 'goal-nav-name', g.title));
+    navBtn.append(left, el('span', 'goal-count', String(activeCount)));
+    navBtn.addEventListener('click', () => selectGoalFilter(g.id));
+
+    const menuBtn = el('button', 'icon-btn-sm');
+    menuBtn.type = 'button';
+    menuBtn.setAttribute('aria-label', `Opcje celu: ${g.title}`);
+    menuBtn.appendChild(createSvgIcon('more'));
+    menuBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      closeAccountMenu();
+      state.openMenuTaskId = null;
+      state.openMenuGoalId = state.openMenuGoalId === g.id ? null : g.id;
+      renderGoals();
+    });
+
+    row.append(navBtn, menuBtn);
+    wrap.appendChild(row);
+
+    // Subtle micro progress bar
+    const miniBar = el('div', 'goal-mini-bar');
+    const miniFill = el('div', 'goal-mini-fill');
+    miniFill.style.backgroundColor = g.color || '#0284c7';
+    setProgressScale(miniFill, g.progressPct);
+    miniBar.appendChild(miniFill);
+    wrap.appendChild(miniBar);
+
+    if (state.openMenuGoalId === g.id) {
+      const pop = el('div', 'popover glass-surface');
+      pop.setAttribute('role', 'menu');
+      pop.addEventListener('click', (ev) => ev.stopPropagation());
+
+      const metaLine = el(
+        'div',
+        'popover-email',
+        `${g.completedTasks}/${g.totalTasks} zadań · ${g.bonusAwarded ? 'Bonus zdobyty' : `+${g.bonusPoints} XP`}`
+      );
+
+      const editItem = el('button', 'popover-item', 'Edytuj cel');
+      editItem.type = 'button';
+      editItem.addEventListener('click', () => {
+        state.openMenuGoalId = null;
+        renderGoals();
+        openGoalForm(g);
+      });
+
+      const delItem = el('button', 'popover-item danger', 'Usuń cel');
+      delItem.type = 'button';
+      delItem.addEventListener('click', async () => {
+        state.openMenuGoalId = null;
         try {
           await apiFetch(`/api/goals/${encodeURIComponent(g.id)}`, { method: 'DELETE' });
           if (state.selectedGoalFilter === g.id) state.selectedGoalFilter = 'all';
@@ -771,43 +935,19 @@ function renderGoals() {
         } catch (err) {
           showToast(err.message, 'danger');
         }
-      })
-    );
+      });
 
-    actions.append(editBtn, delBtn);
-    head.appendChild(actions);
-    card.appendChild(head);
-
-    if (g.description) {
-      card.appendChild(el('div', 'goal-desc', g.description));
+      pop.append(metaLine, el('div', 'popover-divider'), editItem, delItem);
+      wrap.appendChild(pop);
     }
 
-    const track = el('div', 'progress-track');
-    const fill = el('div', 'progress-fill');
-    fill.style.background = g.color || '#6366f1';
-    setProgressScale(fill, g.progressPct);
-    track.appendChild(fill);
-    card.appendChild(track);
-
-    const meta = el('div', 'goal-meta');
-    const leftText = `${g.completedTasks}/${g.totalTasks} zadań (${g.progressPct}%)${
-      g.targetDate ? ` · do ${g.targetDate}` : ''
-    }`;
-    meta.appendChild(el('span', '', leftText));
-    meta.appendChild(
-      el(
-        'span',
-        `bonus-tag${g.bonusAwarded ? ' awarded' : ''}`,
-        g.bonusAwarded ? 'Bonus zdobyty' : `+${g.bonusPoints} XP`
-      )
-    );
-    card.appendChild(meta);
-
-    container.appendChild(card);
+    container.appendChild(wrap);
   }
-  playFLIP(container, firstRects);
 }
 
+/* ==========================================================================
+   Rendering: Clean Task List
+   ========================================================================== */
 function renderTasks({ animate = false } = {}) {
   const container = $('tasks-list');
   const firstRects = animate ? captureFLIPRects(container) : new Map();
@@ -831,10 +971,22 @@ function renderTasks({ animate = false } = {}) {
     })
   );
 
+  // Update view title & counter
+  const titleEl = $('current-view-title');
+  if (titleEl) {
+    if (state.selectedGoalFilter === 'all') {
+      titleEl.textContent = 'Wszystkie zadania';
+    } else if (state.selectedGoalFilter === 'none') {
+      titleEl.textContent = 'Bez celu';
+    } else {
+      const g = goalMap.get(state.selectedGoalFilter);
+      titleEl.textContent = g ? g.title : 'Zadania';
+    }
+  }
   animateNumber($('tasks-count-badge'), filtered.length);
 
   if (filtered.length === 0) {
-    container.appendChild(createEmptyState('Brak zadań dla wybranego filtra.'));
+    container.appendChild(createEmptyState('Brak zadań w tym widoku. Dodaj pierwsze powyżej.'));
     return;
   }
 
@@ -846,9 +998,9 @@ function renderTasks({ animate = false } = {}) {
     card.dataset.taskId = t.id;
     card.dataset.flipId = `task-${t.id}`;
 
-    const top = el('div', 'task-top');
-    const lead = el('div', 'task-lead');
+    const rowMain = el('div', 'task-row-main');
 
+    // Subtle Drag Handle
     if (canDrag) {
       const handle = el('button', 'drag-handle');
       handle.type = 'button';
@@ -859,85 +1011,122 @@ function renderTasks({ animate = false } = {}) {
       handle.title = 'Przeciągnij (lub strzałki ↑/↓)';
       handle.appendChild(createSvgIcon('grip'));
       attachDragBehavior(handle, card, container);
-      lead.appendChild(handle);
+      rowMain.appendChild(handle);
     }
 
-    const info = el('div', 'task-body');
-    info.appendChild(el('div', 'task-title', t.title));
+    // Round Spring Checkbox (instant 1-tap complete)
+    const checkBtn = el('button', 'task-check-btn');
+    checkBtn.type = 'button';
+    checkBtn.disabled = !isPending;
+    checkBtn.setAttribute(
+      'aria-label',
+      isPending ? `Ukończ zadanie: ${t.title}` : `Zadanie ukończone: ${t.title}`
+    );
+    const circle = el('span', 'task-check-circle');
+    circle.appendChild(createSvgIcon('check'));
+    checkBtn.appendChild(circle);
+    if (isPending) {
+      checkBtn.addEventListener('click', () => handleCompleteTask(t.id, checkBtn, card));
+    }
+    rowMain.appendChild(checkBtn);
+
+    // Body: Title + optional note + 1 quiet metadata line
+    const body = el('div', 'task-body');
+    body.appendChild(el('div', 'task-title', t.title));
     if (t.notes) {
-      info.appendChild(el('div', 'task-notes', t.notes));
+      body.appendChild(el('div', 'task-notes', t.notes));
     }
 
-    const badges = el('div', 'task-badges');
+    const meta = el('div', 'task-meta');
     const goal = t.goalId ? goalMap.get(t.goalId) : null;
-    if (goal) {
-      const gPill = el('span', 'pill');
+    if (goal && state.selectedGoalFilter !== goal.id) {
+      const gItem = el('span', 'meta-item');
       const dot = el('span', 'chip-dot');
       dot.style.backgroundColor = goal.color;
-      dot.style.marginRight = '5px';
-      gPill.append(dot, document.createTextNode(goal.title));
-      badges.appendChild(gPill);
+      gItem.append(dot, document.createTextNode(goal.title));
+      meta.appendChild(gItem);
     }
 
-    badges.appendChild(el('span', 'pill', `Bazowo: ${t.basePoints} XP`));
-    badges.appendChild(el('span', 'pill', `Termin: ${formatDateTime(t.dueAt)}`));
+    meta.appendChild(el('span', 'meta-item', formatDateTime(t.dueAt)));
 
     if (isPending && t.rewardPreview) {
       if (t.rewardPreview.isOverdue) {
-        badges.appendChild(el('span', 'pill pill-overdue', 'Po terminie (-40%)'));
+        meta.appendChild(el('span', 'meta-tag-danger', 'Po terminie -40%'));
       }
       if (t.postponeCount > 0) {
         const pct = Math.round(t.rewardPreview.postponeMultiplier * 100);
-        badges.appendChild(
-          el('span', 'pill pill-decay', `Przełożono ${t.postponeCount}x (${pct}%)`)
-        );
+        meta.appendChild(el('span', 'meta-tag-warn', `Przełożono ${t.postponeCount}x (${pct}%)`));
       }
-      badges.appendChild(
-        el('span', 'pill pill-reward', `Teraz: +${t.rewardPreview.pointsEarned} XP`)
-      );
+      meta.appendChild(el('span', 'meta-xp', `+${t.rewardPreview.pointsEarned} XP`));
     } else if (!isPending) {
-      badges.appendChild(
-        el('span', 'pill pill-reward', `Zdobyto: +${t.pointsEarned ?? 0} XP`)
-      );
+      meta.appendChild(el('span', 'meta-xp', `Zdobyto +${t.pointsEarned ?? 0} XP`));
       if (t.wasOnTime) {
-        badges.appendChild(el('span', 'pill', 'Na czas'));
+        meta.appendChild(el('span', 'meta-item', 'Na czas'));
       }
     }
 
-    info.appendChild(badges);
-    lead.appendChild(info);
-    top.appendChild(lead);
+    body.appendChild(meta);
+    rowMain.appendChild(body);
 
-    const actions = el('div', 'task-actions');
-    if (isPending) {
-      const completeBtn = createBtn('btn btn-success btn-sm', 'Ukończ');
-      completeBtn.addEventListener('click', () => handleCompleteTask(t.id, completeBtn, card));
+    // Overflow Menu (⋯)
+    const menuWrap = el('div', 'task-menu-wrap');
+    const menuBtn = el('button', 'task-menu-btn');
+    menuBtn.type = 'button';
+    menuBtn.setAttribute('aria-label', `Akcje dla zadania: ${t.title}`);
+    menuBtn.setAttribute('aria-haspopup', 'menu');
+    menuBtn.setAttribute('aria-expanded', String(state.openMenuTaskId === t.id));
+    menuBtn.appendChild(createSvgIcon('more'));
+    menuBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      closeAccountMenu();
+      state.openMenuGoalId = null;
+      state.openMenuTaskId = state.openMenuTaskId === t.id ? null : t.id;
+      renderTasks();
+    });
+    menuWrap.appendChild(menuBtn);
 
-      const postponeBtn = createBtn('btn btn-warning btn-sm', 'Przełóż');
-      postponeBtn.setAttribute('aria-expanded', String(state.openPostponeTaskId === t.id));
-      postponeBtn.addEventListener('click', () => {
-        state.openEditTaskId = null;
-        state.openPostponeTaskId = state.openPostponeTaskId === t.id ? null : t.id;
-        renderTasks({ animate: true });
+    if (state.openMenuTaskId === t.id) {
+      const pop = el('div', 'popover glass-surface');
+      pop.setAttribute('role', 'menu');
+      pop.addEventListener('click', (ev) => ev.stopPropagation());
+
+      if (isPending) {
+        const postItem = el('button', 'popover-item warn', 'Przełóż termin');
+        postItem.type = 'button';
+        postItem.setAttribute('role', 'menuitem');
+        postItem.addEventListener('click', () => {
+          state.openMenuTaskId = null;
+          state.openEditTaskId = null;
+          state.openPostponeTaskId = state.openPostponeTaskId === t.id ? null : t.id;
+          renderTasks({ animate: true });
+        });
+
+        const editItem = el('button', 'popover-item', 'Edytuj zadanie');
+        editItem.type = 'button';
+        editItem.setAttribute('role', 'menuitem');
+        editItem.addEventListener('click', () => {
+          state.openMenuTaskId = null;
+          state.openPostponeTaskId = null;
+          state.openEditTaskId = state.openEditTaskId === t.id ? null : t.id;
+          renderTasks({ animate: true });
+        });
+
+        pop.append(postItem, editItem, el('div', 'popover-divider'));
+      }
+
+      const delItem = el('button', 'popover-item danger', 'Usuń zadanie');
+      delItem.type = 'button';
+      delItem.setAttribute('role', 'menuitem');
+      delItem.addEventListener('click', () => {
+        state.openMenuTaskId = null;
+        handleDeleteTask(t.id, delItem);
       });
-
-      const editBtn = createBtn('btn btn-secondary btn-sm', 'Edytuj');
-      editBtn.setAttribute('aria-expanded', String(state.openEditTaskId === t.id));
-      editBtn.addEventListener('click', () => {
-        state.openPostponeTaskId = null;
-        state.openEditTaskId = state.openEditTaskId === t.id ? null : t.id;
-        renderTasks({ animate: true });
-      });
-
-      actions.append(completeBtn, postponeBtn, editBtn);
+      pop.appendChild(delItem);
+      menuWrap.appendChild(pop);
     }
 
-    const delBtn = createBtn('btn btn-ghost btn-sm', 'Usuń');
-    delBtn.addEventListener('click', () => handleDeleteTask(t.id, delBtn));
-    actions.appendChild(delBtn);
-
-    top.appendChild(actions);
-    card.appendChild(top);
+    rowMain.appendChild(menuWrap);
+    card.appendChild(rowMain);
 
     // Inline Postpone Drawer
     if (isPending && state.openPostponeTaskId === t.id && t.postponePreview) {
@@ -947,7 +1136,7 @@ function renderTasks({ animate = false } = {}) {
         el(
           'div',
           'alert alert-warning',
-          `Uwaga (Postpone Decay): przełożenie zmniejszy bazę z ${imp.currentPct}% (${imp.currentBasePoints} XP) do ${imp.nextPct}% (${imp.nextBasePoints} XP, strata -${imp.pointsLost} XP) i wyzeruje On-Time Combo do 0.`
+          `Postpone Decay: przełożenie obniży bazę z ${imp.currentPct}% (${imp.currentBasePoints} XP) do ${imp.nextPct}% (${imp.nextBasePoints} XP, -${imp.pointsLost} XP) i wyzeruje On-Time Combo.`
         )
       );
 
@@ -1103,8 +1292,12 @@ function renderTasks({ animate = false } = {}) {
   }
 }
 
+/* ==========================================================================
+   Rendering: Activity & Stats
+   ========================================================================== */
 function renderActivity() {
   const container = $('activity-list');
+  if (!container) return;
   container.replaceChildren();
   if (state.recentEvents.length === 0) {
     container.appendChild(createEmptyState('Brak zdarzeń w dzienniku aktywności.'));
@@ -1146,7 +1339,6 @@ function renderStats() {
   const s = state.stats;
   if (!s) return;
 
-  // 1. Weekly comparison
   const compGrid = $('weekly-comparison-grid');
   compGrid.replaceChildren();
   const { currentWeek, previousWeek, fourWeekAverage } = s.weeklyComparison;
@@ -1191,7 +1383,7 @@ function renderStats() {
       valEl.textContent = '—';
     } else {
       valEl.dataset.numValue = '0';
-      animateNumber(valEl, m.num, { suffix: m.suffix, duration: 420 });
+      animateNumber(valEl, m.num, { suffix: m.suffix, duration: 400 });
     }
     card.appendChild(valEl);
 
@@ -1212,7 +1404,6 @@ function renderStats() {
     compGrid.appendChild(card);
   }
 
-  // 2. 7-day trend (GPU scaleY animation)
   const trendContainer = $('trend-7-chart');
   trendContainer.replaceChildren();
   const maxPts = Math.max(100, ...s.trend7Days.map((d) => d.points));
@@ -1230,7 +1421,6 @@ function renderStats() {
     });
   }
 
-  // 3. 4-week distribution
   const weeksContainer = $('weeks-4-chart');
   weeksContainer.replaceChildren();
   const maxTasks = Math.max(1, ...s.weeks4Distribution.map((w) => w.tasksCompleted));
@@ -1247,7 +1437,6 @@ function renderStats() {
     requestAnimationFrame(() => setProgressScale(fill, pct));
   }
 
-  // 4. Records
   const recGrid = $('records-grid');
   recGrid.replaceChildren();
   const r = s.records;
@@ -1268,41 +1457,41 @@ function renderAll() {
   renderHero();
   renderPresets();
   renderGoalSelect();
+  renderSidebarViews();
   renderGoalFilters();
   renderGoals();
   renderTasks({ animate: state.hasInitialEntered });
   renderActivity();
 }
 
+/* ==========================================================================
+   Task Actions
+   ========================================================================== */
 async function handleCompleteTask(taskId, btn, card) {
-  await withButtonLoading(
-    btn,
-    async () => {
-      try {
-        if (card) card.classList.add('is-completing');
-        const res = await apiFetch(`/api/tasks/${encodeURIComponent(taskId)}/complete`, {
-          method: 'POST',
-          body: { localDate: getLocalDateString() },
-        });
-        const bonusText = res.completion.wasOnTime
-          ? ` (Combo ${res.completion.nextCombo} · ${res.completion.comboMultiplier}x)`
-          : '';
-        showToast(`+${res.completion.pointsEarned} XP!${bonusText}`, 'success');
-        if (res.goalBonusAwarded) {
-          showToast(
-            `Cel ukończony! Bonus +${res.goalBonusAwarded.bonusPoints} XP za „${res.goalBonusAwarded.goalTitle}”`,
-            'success'
-          );
-        }
-        pulseRewardCards();
-        await loadDashboard();
-      } catch (err) {
-        if (card) card.classList.remove('is-completing');
-        showToast(err.message, 'danger');
-      }
-    },
-    { flashSuccess: true }
-  );
+  btn.disabled = true;
+  if (card) card.classList.add('is-completing');
+  try {
+    const res = await apiFetch(`/api/tasks/${encodeURIComponent(taskId)}/complete`, {
+      method: 'POST',
+      body: { localDate: getLocalDateString() },
+    });
+    const bonusText = res.completion.wasOnTime
+      ? ` · Combo ${res.completion.comboMultiplier}x`
+      : '';
+    showToast(`+${res.completion.pointsEarned} XP${bonusText}`, 'success');
+    if (res.goalBonusAwarded) {
+      showToast(
+        `Cel ukończony! Bonus +${res.goalBonusAwarded.bonusPoints} XP za „${res.goalBonusAwarded.goalTitle}”`,
+        'success'
+      );
+    }
+    pulseRewardHud();
+    await loadDashboard();
+  } catch (err) {
+    if (card) card.classList.remove('is-completing');
+    btn.disabled = false;
+    showToast(err.message, 'danger');
+  }
 }
 
 async function handleDeleteTask(taskId, btn) {
@@ -1317,6 +1506,9 @@ async function handleDeleteTask(taskId, btn) {
   });
 }
 
+/* ==========================================================================
+   Event Bindings
+   ========================================================================== */
 function bindEvents() {
   $('tab-login').addEventListener('click', () => switchAuthTab('login'));
   $('tab-register').addEventListener('click', () => switchAuthTab('register'));
@@ -1371,31 +1563,31 @@ function bindEvents() {
 
   $('nav-dashboard').addEventListener('click', () => switchMainView('dashboard'));
   $('nav-stats').addEventListener('click', () => switchMainView('stats'));
+  $('mobile-nav-dashboard')?.addEventListener('click', () => switchMainView('dashboard'));
+  $('mobile-nav-stats')?.addEventListener('click', () => switchMainView('stats'));
 
-  const mDash = $('mobile-nav-dashboard');
-  const mStats = $('mobile-nav-stats');
-  const mAdd = $('mobile-nav-add');
-  if (mDash) mDash.addEventListener('click', () => switchMainView('dashboard'));
-  if (mStats) mStats.addEventListener('click', () => switchMainView('stats'));
-  if (mAdd) {
-    mAdd.addEventListener('click', () => {
-      if (state.activeView !== 'dashboard') {
-        switchMainView('dashboard');
-      }
-      const panel = $('task-creator-panel');
-      if (panel) {
-        panel.scrollIntoView({
-          behavior: prefersReducedMotion() ? 'auto' : 'smooth',
-          block: 'start',
-        });
-      }
-      setTimeout(() => $('task-title')?.focus(), 220);
-    });
+  // Account menu popover & theme switcher
+  $('btn-account-menu').addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    const pop = $('account-popover');
+    const isHidden = pop.classList.contains('hidden');
+    closeAllMenus();
+    if (isHidden) {
+      pop.classList.remove('hidden');
+      $('btn-account-menu').setAttribute('aria-expanded', 'true');
+    }
+  });
+
+  $('account-popover').addEventListener('click', (ev) => ev.stopPropagation());
+
+  for (const btn of document.querySelectorAll('[data-theme-choice]')) {
+    btn.addEventListener('click', () => applyTheme(btn.dataset.themeChoice));
   }
 
   $('btn-logout').addEventListener('click', (ev) =>
     withButtonLoading(ev.currentTarget, async () => {
       await apiFetch('/api/auth/logout', { method: 'POST' });
+      closeAccountMenu();
       state.user = null;
       showAuthenticatedUI(false);
       showToast('Wylogowano.', 'info');
@@ -1405,20 +1597,24 @@ function bindEvents() {
   $('btn-logout-all').addEventListener('click', (ev) =>
     withButtonLoading(ev.currentTarget, async () => {
       await apiFetch('/api/auth/logout-all', { method: 'POST' });
+      closeAccountMenu();
       state.user = null;
       showAuthenticatedUI(false);
       showToast('Wylogowano ze wszystkich sesji.', 'info');
     })
   );
 
-  $('btn-toggle-goal-form').addEventListener('click', () => {
+  // Goal form toggles (desktop sidebar + mobile chip)
+  const toggleGoalForm = () => {
     const form = $('goal-form');
     if (form.classList.contains('hidden')) {
       openGoalForm(null);
     } else {
       closeGoalForm();
     }
-  });
+  };
+  $('btn-toggle-goal-form').addEventListener('click', toggleGoalForm);
+  $('btn-mobile-add-goal')?.addEventListener('click', toggleGoalForm);
   $('goal-cancel-btn').addEventListener('click', closeGoalForm);
 
   $('goal-form').addEventListener('submit', (ev) => {
@@ -1456,6 +1652,14 @@ function bindEvents() {
     );
   });
 
+  // Quick Add Options Toggle
+  $('btn-toggle-task-options').addEventListener('click', () => {
+    const drawer = $('task-options-drawer');
+    const isHidden = drawer.classList.contains('hidden');
+    drawer.classList.toggle('hidden', !isHidden);
+    $('btn-toggle-task-options').setAttribute('aria-expanded', String(isHidden));
+  });
+
   $('task-points').addEventListener('input', renderPresets);
 
   $('task-form').addEventListener('submit', (ev) => {
@@ -1464,22 +1668,32 @@ function bindEvents() {
     withButtonLoading(
       submitBtn,
       async () => {
-        const dueVal = $('task-due').value;
-        if (!dueVal) return;
+        const title = $('task-title').value.trim();
+        if (!title) return;
+        const dueVal = $('task-due').value || defaultDueInputValue(24);
+        const goalVal = $('task-goal').value;
+        const resolvedGoalId =
+          goalVal ||
+          (state.selectedGoalFilter !== 'all' && state.selectedGoalFilter !== 'none'
+            ? state.selectedGoalFilter
+            : null);
+
         try {
           await apiFetch('/api/tasks', {
             method: 'POST',
             body: {
-              title: $('task-title').value.trim(),
+              title,
               notes: $('task-notes').value.trim(),
-              goalId: $('task-goal').value || null,
+              goalId: resolvedGoalId,
               dueAt: new Date(dueVal).toISOString(),
-              basePoints: Number($('task-points').value),
+              basePoints: Number($('task-points').value) || 100,
             },
           });
           $('task-title').value = '';
           $('task-notes').value = '';
           $('task-due').value = defaultDueInputValue(24);
+          $('task-options-drawer').classList.add('hidden');
+          $('btn-toggle-task-options').setAttribute('aria-expanded', 'false');
           showToast('Dodano zadanie.', 'success');
           await loadDashboard();
         } catch (err) {
@@ -1501,9 +1715,17 @@ function bindEvents() {
       renderTasks({ animate: true });
     });
   }
+
+  document.addEventListener('click', () => closeAllMenus());
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape') {
+      closeAllMenus();
+    }
+  });
 }
 
 async function init() {
+  initTheme();
   bindEvents();
   $('task-due').value = defaultDueInputValue(24);
   try {
